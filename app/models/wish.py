@@ -2,8 +2,17 @@ import enum
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import (CheckConstraint, DateTime, Enum, ForeignKey, String, Text, Index)
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from app.db.base import Base
 
 
@@ -26,6 +35,7 @@ class Wish(Base):
 
     class Channel(str, enum.Enum):
         EMAIL = "EMAIL"
+        WHATSAPP = "WHATSAPP"
 
     class Status(str, enum.Enum):
         DRAFT = "DRAFT"
@@ -68,6 +78,8 @@ class Wish(Base):
 
     media: Mapped["Media | None"] = relationship("Media", back_populates="wish", uselist=False)
 
+    media: Mapped["Media | None"] = relationship("Media", back_populates="wish", uselist=False)
+
     deliveries: Mapped[list["Delivery"]] = relationship("Delivery", back_populates="wish")
 
     __table_args__ = (
@@ -100,9 +112,19 @@ class Wish(Base):
         CheckConstraint(
             """
             status = 'DRAFT'
-            OR recipient_email IS NOT NULL
+            OR (
+                (
+                    channel = 'EMAIL'
+                    AND recipient_email IS NOT NULL
+                )
+                OR
+                (
+                    channel = 'WHATSAPP'
+                    AND recipient_phone IS NOT NULL
+                )
+            )
             """,
-            name="ck_wishes_ready_recipient_email",
+            name="ck_wishes_ready_recipient_channel",
         ),
         CheckConstraint(
             """

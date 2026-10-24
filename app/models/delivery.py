@@ -2,7 +2,14 @@ import enum
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, Enum, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import (
+    DateTime,
+    Enum,
+    ForeignKey,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -15,6 +22,7 @@ class Delivery(Base):
 
     class Channel(str, enum.Enum):
         EMAIL = "EMAIL"
+        WHATSAPP = "WHATSAPP"
 
     class Status(str, enum.Enum):
         PENDING = "PENDING"

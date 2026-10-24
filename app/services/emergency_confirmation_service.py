@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-
+from app.core.config import get_settings
 from app.models.wish import Wish
 from app.models.checkin_event import CheckinEvent
 from app.models.delivery import Delivery
@@ -31,11 +31,7 @@ class EmergencyConfirmationService:
         self.wish_repo = WishRepository(db)
         self.notification_service = NotificationService()
 
-    async def send_request_for_event(
-        self,
-        event: CheckinEvent,
-        user: User,
-    ) -> bool:
+    async def send_request_for_event(self, event: CheckinEvent, user: User) -> bool:
         """
         Send a confirmation request to the highest-priority active
         contact with an email address.
@@ -43,9 +39,7 @@ class EmergencyConfirmationService:
         Returns True if the email was sent or was already sent.
         Returns False if no eligible contact exists.
         """
-        contact = await self.contact_repo.get_highest_priority_email_contact(
-            user.id
-        )
+        contact = await self.contact_repo.get_highest_priority_email_contact(user.id)
         if not contact:
             return False
 
@@ -91,22 +85,14 @@ class EmergencyConfirmationService:
         await self.confirmation_repo.save(confirmation)
         return True
 
-    async def confirm_and_prepare_deliveries(
-        self,
-        raw_token: str,
-    ) -> int:
+    async def confirm_and_prepare_deliveries(self, raw_token: str) -> int:
         """
         Consume the confirmation token and create PENDING deliveries
-        for the user's READY wishes in one database transaction.
-
-        Returns the number of newly created deliveries.
+        for eligible READY wishes in one database transaction.
         """
         token_hash = hash_token(raw_token)
 
-        confirmation = await self.confirmation_repo.get_by_token_hash(
-            token_hash,
-            for_update=True,
-        )
+        confirmation = await self.confirmation_repo.get_by_token_hash(token_hash, for_update=True)
 
         if not confirmation:
             raise HTTPException(
@@ -122,9 +108,7 @@ class EmergencyConfirmationService:
                 },
             )
 
-        event = await self.checkin_repo.get_by_id(
-            confirmation.checkin_event_id
-        )
+        event = await self.checkin_repo.get_by_id(confirmation.checkin_event_id)
         if not event:
             raise HTTPException(
                 status_code=400,
@@ -136,18 +120,35 @@ class EmergencyConfirmationService:
 
         wishes = await self.wish_repo.get_ready_for_user(event.user_id)
         created_count = 0
+        settings = get_settings()
 
         try:
             for wish in wishes:
-                # V4.1: text-only Email.
-                # Media support is deferred to V4.3.
+                # V4.2 still supports text-only delivery.
                 if (
                     wish.status != Wish.Status.READY
                     or wish.content_type != Wish.ContentType.TEXT
-                    or wish.channel != Wish.Channel.EMAIL
-                    or not wish.recipient_email
                     or not wish.content_text
+                    or not wish.recipient_name
                 ):
+                    continue
+
+                if wish.channel == Wish.Channel.EMAIL:
+                    if not wish.recipient_email:
+                        continue
+
+                    delivery_channel = Delivery.Channel.EMAIL
+
+                elif wish.channel == Wish.Channel.WHATSAPP:
+                    if not wish.recipient_phone:
+                        continue
+
+                    if len(wish.content_text)> settings.whatsapp_max_wish_chars:
+                        continue
+
+                    delivery_channel = Delivery.Channel.WHATSAPP
+
+                else:
                     continue
 
                 existing = await self.delivery_repo.get_by_wish_id(wish.id)
@@ -157,14 +158,14 @@ class EmergencyConfirmationService:
                 self.db.add(
                     Delivery(
                         wish_id=wish.id,
-                        channel=Delivery.Channel.EMAIL,
+                        channel=delivery_channel,
                         status=Delivery.Status.PENDING,
                     )
                 )
                 created_count += 1
 
-            # Commit confirmation consumption and queued deliveries together.
-            # UNIQUE(deliveries.wish_id) is the final duplicate guard.
+            # Confirmation consumption and delivery creation are committed
+            # together. The unique wish_id constraint remains the final guard.
             await self.db.commit()
 
         except Exception:

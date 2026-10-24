@@ -20,19 +20,13 @@ class DeliveryRepository:
         await self.db.refresh(delivery)
         return delivery
 
-    async def get_by_id(
-        self,
-        delivery_id: str,
-    ) -> Delivery | None:
+    async def get_by_id(self, delivery_id: str) -> Delivery | None:
         result = await self.db.execute(
             select(Delivery).where(Delivery.id == delivery_id)
         )
         return result.scalar_one_or_none()
 
-    async def get_by_wish_id(
-        self,
-        wish_id: str,
-    ) -> list[Delivery]:
+    async def get_by_wish_id(self, wish_id: str) -> list[Delivery]:
         result = await self.db.execute(
             select(Delivery)
             .where(Delivery.wish_id == wish_id)
@@ -129,6 +123,28 @@ class DeliveryRepository:
         for delivery in rows:
             delivery.status = Delivery.Status.PENDING
             delivery.next_attempt_at = _utcnow()
-            delivery.error_message = "Recovered stale SENDING state; prior SMTP outcome may be unknown."
+        delivery.error_message = (
+            "Recovered stale SENDING state; "
+            "the external provider outcome may be unknown."
+        )
         await self.db.commit()
         return len(rows)
+
+    async def mark_failed_permanently(self, delivery_id: str, error_message: str) -> None:
+        result = await self.db.execute(
+            select(Delivery)
+            .where(Delivery.id == delivery_id)
+            .with_for_update()
+        )
+
+        delivery = result.scalar_one_or_none()
+
+        if delivery is None:
+            await self.db.rollback()
+            return
+
+        delivery.status = Delivery.Status.FAILED
+        delivery.error_message = error_message[:4000]
+        delivery.next_attempt_at = None
+
+        await self.db.commit()

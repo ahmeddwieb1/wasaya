@@ -50,6 +50,14 @@ class Settings(BaseSettings):
     s3_bucket_name: str = "wasaya-media"
     s3_url_expire_seconds: int = 300
 
+    # WhatsApp Cloud API
+    whatsapp_phone_number_id: str = ""
+    whatsapp_business_account_id: str = ""
+    whatsapp_access_token: str = ""
+    whatsapp_wish_template_name: str = ""
+    whatsapp_wish_template_language: str = "en"
+    whatsapp_max_wish_chars: int = 700
+
     class Config:
         env_file = BASE_DIR / ".env"
         case_sensitive = False

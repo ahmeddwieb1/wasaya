@@ -1,6 +1,9 @@
+import re
+
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.models.media import Media
 from app.models.wish import Wish
 from app.repositories.media_repository import MediaRepository
@@ -13,6 +16,7 @@ class WishService:
         self.db = db
         self.wish_repo = WishRepository(db)
         self.media_repo = MediaRepository(db)
+        self.settings = get_settings()
 
     async def create_wish(self, user_id: str, data: WishCreate) -> Wish:
         wish = Wish(
@@ -22,7 +26,11 @@ class WishService:
             content_text=data.content_text,
             media_id=data.media_id,
             recipient_name=data.recipient_name,
-            recipient_email=data.recipient_email,
+            recipient_email=(
+                str(data.recipient_email)
+                if data.recipient_email is not None
+                else None
+            ),
             recipient_phone=data.recipient_phone,
             trigger_type=data.trigger_type,
             delivery_type=data.delivery_type,
@@ -66,6 +74,9 @@ class WishService:
         )
 
         for field, value in updates.items():
+            if field == "recipient_email" and value is not None:
+                value = str(value)
+
             setattr(wish, field, value)
 
         await self._update_status(wish)
@@ -98,6 +109,13 @@ class WishService:
         except HTTPException:
             return False
 
+    @staticmethod
+    def _is_valid_whatsapp_phone(phone: str | None) -> bool:
+        if not phone:
+            return False
+
+        return re.fullmatch(r"\+[1-9]\d{7,14}", phone.strip()) is not None
+
     async def _validate_ready(self, wish: Wish) -> None:
         if wish.content_type == Wish.ContentType.TEXT:
             if (
@@ -113,6 +131,16 @@ class WishService:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail={"message": "Text wish cannot have media"},
+                )
+
+            if (wish.channel == Wish.Channel.WHATSAPP
+                and len(wish.content_text) > self.settings.whatsapp_max_wish_chars):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail={
+                        "message": ("Wish text exceeds the WhatsApp character limit "
+                            f"of {self.settings.whatsapp_max_wish_chars}.")
+                    }
                 )
 
         elif wish.content_type in {
@@ -194,10 +222,26 @@ class WishService:
             if not wish.recipient_email:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
+                    detail={"message": "Recipient email is required"},
+                )
+
+        elif wish.channel == Wish.Channel.WHATSAPP:
+            if not self._is_valid_whatsapp_phone(wish.recipient_phone):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
                     detail={
-                        "message": "Recipient email is required"
+                        "message": (
+                            "A valid international recipient phone number "
+                            "is required for WhatsApp, e.g. +2010XXXXXXXX."
+                        )
                     },
                 )
+
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={"message": "Invalid delivery channel"},
+            )
 
         if wish.trigger_type != Wish.TriggerType.CONFIRMED_ABSENCE:
             raise HTTPException(

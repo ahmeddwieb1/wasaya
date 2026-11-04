@@ -25,7 +25,6 @@ async def signup(
 
     try:
         NotificationService().send_verification_email(user, raw_token)
-        print(f"✅ Verification email sent to {user.email}")
     except Exception as e:
         print(f"❌ Failed to send verification email: {e}")
 

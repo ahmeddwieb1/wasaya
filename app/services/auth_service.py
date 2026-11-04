@@ -114,7 +114,6 @@ class AuthService:
         self, user_id: str, token_type: TokenType, expires_hours: int = 24
     ) -> str:
         raw_token = generate_token()
-        print(f"\n--- DEBUG TOKEN: {raw_token} ---\n")
         token_record = VerificationToken(
             user_id=user_id,
             token_hash=hash_token(raw_token),

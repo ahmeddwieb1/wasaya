@@ -4,22 +4,22 @@
   "metadata": {
     "name": "adqwk9w",
     "namespace": "default",
-    "uid": "0c571305-eb7c-466a-a97b-cb195d44906e",
-    "resourceVersion": "1793181379792007",
+    "uid": "60e7a12e-78a0-4f10-aeb0-af964bb87848",
+    "resourceVersion": "1793826506563013",
     "generation": 2,
-    "creationTimestamp": "2026-10-28T09:49:46Z",
+    "creationTimestamp": "2026-11-03T08:56:29Z",
     "labels": {
-      "grafana.app/deprecatedInternalID": "3192270308528128"
+      "grafana.app/deprecatedInternalID": "849586154754048"
     },
     "annotations": {
       "grafana.app/createdBy": "access-policy:service",
       "grafana.app/managedBy": "classic-file-provisioning",
       "grafana.app/managerId": "Wasaya Dashboards",
-      "grafana.app/sourceChecksum": "f4070510ffd7b879dd50a8e0ba1329a8",
+      "grafana.app/sourceChecksum": "5829197f40bd6fa73f1e3fc3db6bc029",
       "grafana.app/sourcePath": "/var/lib/grafana/dashboards/wasaya-dashboard.json",
-      "grafana.app/sourceTimestamp": "1793181371000",
+      "grafana.app/sourceTimestamp": "1793826478000",
       "grafana.app/updatedBy": "access-policy:service",
-      "grafana.app/updatedTimestamp": "2026-10-28T09:56:19Z",
+      "grafana.app/updatedTimestamp": "2026-11-04T21:08:26Z",
       "grafana.app/folder": ""
     }
   },
@@ -186,7 +186,32 @@
                     ]
                   }
                 },
-                "overrides": []
+                "overrides": [
+                  {
+                    "__systemRef": "hideSeriesFrom",
+                    "matcher": {
+                      "id": "byNames",
+                      "options": {
+                        "mode": "exclude",
+                        "names": [
+                          "sum(rate(http_requests_total{status=~\"2..\"}[5m]))"
+                        ],
+                        "prefix": "All except:",
+                        "readOnly": true
+                      }
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.hideFrom",
+                        "value": {
+                          "legend": false,
+                          "tooltip": true,
+                          "viz": true
+                        }
+                      }
+                    ]
+                  }
+                ]
               },
               "options": {
                 "legend": {
@@ -596,13 +621,35 @@
                       "kind": "DataQuery",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "100 * sum(rate(http_requests_total{status=~\"4..\"}[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 1e-9)",
+                        "expr": "(sum(rate(http_requests_total{status=~\"5..\"}[$__rate_interval])) or vector(0))\n/ sum(rate(http_requests_total[$__rate_interval])) * 100",
                         "legendFormat": "__auto",
                         "range": true
                       },
                       "version": "v0"
                     },
                     "refId": "A"
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "group": "prometheus",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(sum(rate(http_requests_total{status=~\"4..\"}[$__rate_interval])) or vector(0))\n/ sum(rate(http_requests_total[$__rate_interval])) * 100",
+                        "instant": false,
+                        "legendFormat": "__auto",
+                        "range": true
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "C"
                   }
                 }
               ],
@@ -613,7 +660,7 @@
           "description": "",
           "id": 7,
           "links": [],
-          "title": "5xx Error Percentage",
+          "title": " Error Percentage",
           "vizConfig": {
             "group": "stat",
             "kind": "VizConfig",
@@ -635,7 +682,8 @@
                         "value": 80
                       }
                     ]
-                  }
+                  },
+                  "unit": "percent"
                 },
                 "overrides": []
               },
@@ -739,6 +787,70 @@
                 "showPercentChange": false,
                 "textMode": "auto",
                 "wideLayout": true
+              }
+            },
+            "version": "13.2.2"
+          }
+        }
+      },
+      "panel-9": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "loki-datasource"
+                      },
+                      "group": "loki",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "direction": "backward",
+                        "editorMode": "code",
+                        "expr": "{container=\"elwasya2-backend-1\"}",
+                        "queryType": "range"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": []
+            }
+          },
+          "description": "",
+          "id": 9,
+          "links": [],
+          "title": "backend logs",
+          "vizConfig": {
+            "group": "logs",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {},
+                "overrides": []
+              },
+              "options": {
+                "dedupStrategy": "none",
+                "enableInfiniteScrolling": false,
+                "enableLogDetails": true,
+                "prettifyLogMessage": true,
+                "showControls": false,
+                "showFieldSelector": false,
+                "showLevel": true,
+                "showTime": false,
+                "sortOrder": "Descending",
+                "timestampResolution": "ms",
+                "unwrappedColumns": false,
+                "wrapLogMessage": false
               }
             },
             "version": "13.2.2"
@@ -849,7 +961,21 @@
               "layout": {
                 "kind": "GridLayout",
                 "spec": {
-                  "items": []
+                  "items": [
+                    {
+                      "kind": "GridLayoutItem",
+                      "spec": {
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-9"
+                        },
+                        "height": 8,
+                        "width": 24,
+                        "x": 0,
+                        "y": 0
+                      }
+                    }
+                  ]
                 }
               },
               "title": "row 2"

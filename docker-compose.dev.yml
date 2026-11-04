@@ -33,29 +33,29 @@ services:
       - mysql-data:/var/lib/mysql
 
   minio:
-      image: "quay.io/minio/minio:latest"
-      container_name: minio
-      restart: unless-stopped
-      environment:
-        MINIO_ROOT_USER: "minoadmin"
-        MINIO_ROOT_PASSWORD: "minioadmin"
-        MINIO_PROMETHEUS_AUTH_TYPE: "public"
-      ports:
-        - "9000:9000"
-        - "9001:9001"
-      command: server /data --console-address ":9001"
-      networks:
-        - backend-net
-      volumes:
-        - minio-data:/var/lib/data
-
-  cloudflare-tunnel:
-    image: cloudflare/cloudflared:latest
-    container_name: cloudflare-tunnel
+    image: "quay.io/minio/minio:latest"
+    container_name: minio
     restart: unless-stopped
-    command: tunnel --no-autoupdate run --token eyJhIjoiYzExZjA1ODA4MTViYjVhNzlkMGEzY2U4YjJhZDA5MGUiLCJ0IjoiYjI5ZmQ2NjAtNjE1Yy00YTRjLTg0Y2EtNTBiNDI2ZDhmYTVkIiwicyI6Ik1EZG1aalprT1dJdE5HTTVZaTAwTnpJNExUaG1PRFl0TnpOaU56QXlNREExTmpGaiJ9
+    environment:
+      MINIO_ROOT_USER: "minoadmin"
+      MINIO_ROOT_PASSWORD: "minioadmin"
+      MINIO_PROMETHEUS_AUTH_TYPE: "public"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    command: server /data --console-address ":9001"
     networks:
       - backend-net
+    volumes:
+      - minio-data:/var/lib/data
+
+#  cloudflare-tunnel:
+#    image: cloudflare/cloudflared:latest
+#    container_name: cloudflare-tunnel
+#    restart: unless-stopped
+#    command: tunnel --no-autoupdate run --token eyJhIjoiYzExZjA1ODA4MTViYjVhNzlkMGEzY2U4YjJhZDA5MGUiLCJ0IjoiYjI5ZmQ2NjAtNjE1Yy00YTRjLTg0Y2EtNTBiNDI2ZDhmYTVkIiwicyI6Ik1EZG1aalprT1dJdE5HTTVZaTAwTnpJNExUaG1PRFl0TnpOaU56QXlNREExTmpGaiJ9
+#    networks:
+#      - backend-net
 
   prometheus:
     image: prom/prometheus:latest
@@ -69,7 +69,7 @@ services:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
     healthcheck:
-      test: ["CMD", "promtool", "check", "ready"]
+      test: [ "CMD", "promtool", "check", "ready" ]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -94,7 +94,7 @@ services:
         condition: service_healthy
     networks:
       - backend-net
-    
+
   cadvisor:
     image: gcr.io/cadvisor/cadvisor:v0.47.2
     restart: unless-stopped
@@ -111,6 +111,32 @@ services:
       - "8080:8080"
     networks:
       - backend-net
+
+  loki:
+    image: grafana/loki:latest
+    restart: unless-stopped
+    command:
+      - -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - ./monitoring/loki/loki-config.yml:/etc/loki/local-config.yaml:ro
+      - loki-data:/loki
+    networks:
+      - backend-net
+
+  alloy:
+    image: grafana/alloy:latest
+    restart: unless-stopped
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy/data
+    networks:
+      - backend-net
+
   node-exporter:
     image: prom/node-exporter:latest
     restart: unless-stopped
@@ -142,7 +168,7 @@ services:
         condition: service_healthy
     networks:
       - backend-net
-      
+
 networks:
   backend-net:
     name: elwasya_backend-net
@@ -153,3 +179,5 @@ volumes:
   minio-data:
   prometheus-data:
   grafana-data:
+  loki-data:
+  alloy-data:

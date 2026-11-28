@@ -2,7 +2,7 @@
 
 > A safety check-in system designed around a simple question: **"Are you still here?"**
 
-Wasaya allows a user to configure periodic check-ins. If the user stops responding and the configured grace period expires, Wasaya stops the check-in cycle and can notify selected emergency contacts.
+Wasaya allows a user to configure periodic check-ins and pre-prepare wishes. If the user stops responding and the configured grace period expires, Wasaya notifies selected emergency contacts. Once an emergency contact confirms, eligible wishes are prepared for delivery to the chosen recipients through the configured channels.
 
 The project started as a backend MVP and evolved into a full application with a production-oriented infrastructure and deployment workflow.
 
@@ -33,6 +33,12 @@ Check-in EXPIRED
       ↓
 Emergency contacts notified
       ↓
+Emergency contact confirms
+      ↓
+Eligible wishes prepared for delivery
+      ↓
+Delivery worker sends the wishes
+      ↓
 Check-in cycle stops
 ```
 
@@ -42,7 +48,9 @@ The schedule is controlled by:
 * **Check-in time** — the user's local starting time
 * **Timezone** — timezone used for the schedule
 * **Grace period** — how long an unanswered check-in remains valid
-* **Emergency contacts** — people who can receive an alert
+* **Emergency contacts** — people who can confirm a triggered emergency
+
+After confirmation, each eligible wish creates a delivery record. A separate delivery worker processes pending delivery records through the configured channels (currently E-mail and WhatsApp).
 
 ---
 
@@ -68,9 +76,18 @@ V1 includes:
 * Ansible server provisioning
 * GitLab-based application delivery
 
+Additional V2 features currently under development:
+
+* Wishes with attached media
+* Media upload and storage (MinIO in development)
+* Emergency confirmation by an emergency contact
+* Delivery records and a delivery worker
+* Email-delivered wishes
+* WhatsApp-delivered wishes (in progress)
+
 The detailed V1 behavior and implementation are documented in:
 
-**[`docs/mvp-v1.md`](docs/mvp-v1.md)**
+**[`docs/mvp-v1.1.md`](docs/mvp-v1.1.md)**
 
 ---
 
@@ -102,12 +119,16 @@ The main domain components are:
 User
  ├── UserSettings
  ├── EmergencyContacts
- └── CheckinEvents
+ ├── CheckinEvents
+ ├── Wishes
+ │    └── Media
+ ├── EmergencyConfirmations
+ └── Deliveries
 ```
 
-The scheduler is responsible for creating check-ins and processing expired events.
+The scheduler is responsible for creating check-ins, processing expired events, and processing pending deliveries.
 
-Notification delivery is handled separately from the scheduling logic.
+Notification delivery is handled separately from the scheduling logic. Channels are isolated in their own sender components (`notification_service` for SMTP, `whatsapp_sender` for the Meta WhatsApp Cloud API), and the delivery worker marks each delivery with an explicit state.
 
 ---
 
@@ -159,6 +180,7 @@ More details:
 
 * Python 3.12+
 * MySQL
+* MinIO (media storage in development)
 * Docker / Docker Compose
 
 ### Run locally
@@ -178,10 +200,10 @@ cp .env.example .env
 
 Configure the database, SMTP settings, and application secrets.
 
-Then run:
+Then run the development stack (backend, MySQL, and MinIO):
 
 ```bash
-docker compose up --build
+docker compose -f docker-compose.dev.yml up --build
 ```
 
 The API will be available at:
@@ -202,12 +224,20 @@ http://localhost:8000/docs
 
 Main API areas:
 
-| Area        | Purpose                                         |
-| ----------- | ----------------------------------------------- |
-| `/auth`     | Registration, login, logout, email verification |
-| `/settings` | Check-in configuration                          |
-| `/contacts` | Emergency contacts                              |
-| `/checkin`  | Check-in confirmation                           |
+| Area                     | Purpose                                         |
+| ------------------------ | ----------------------------------------------- |
+| `/auth`                  | Registration, login, logout, email verification |
+| `/settings`              | Check-in configuration                          |
+| `/contacts`              | Emergency contacts                              |
+| `/checkin`               | Check-in confirmation                           |
+| `/dashboard`             | Overview of the user's current state            |
+| `/wishes`                | Wishes management                               |
+| `/media`                 | Media upload and deletion                       |
+| `/emergency-confirmations` | Emergency contact confirmation with a token  |
+
+All endpoints are served under the `/api/v1` prefix. The emergency confirmation endpoint is token-based, so the emergency contact does not need an account.
+
+The delivery worker is not an endpoint; it runs inside the backend process as a scheduled job alongside the check-in and expiration jobs.
 
 Swagger provides the complete interactive API documentation.
 
@@ -219,6 +249,7 @@ Swagger provides the complete interactive API documentation.
 wasaya/
 ├── app/
 │   ├── api/
+│   │   └── v1/
 │   ├── core/
 │   ├── db/
 │   ├── models/
@@ -226,17 +257,21 @@ wasaya/
 │   ├── schemas/
 │   ├── services/
 │   ├── scheduler/
+│   ├── utils/
 │   └── main.py
 │
 ├── alembic/
 ├── ansible/
+├── k8s/
 ├── terraform/
 ├── docs/
-│   ├── mvp-v1.md
+│   ├── mvp-v1.1.md
 │   └── infrastructure.md
 │
+├── docker-compose.dev.yml
+├── docker-compose.prod.yml
 ├── Dockerfile
-├── docker-compose.yml
+├── nginx.conf
 ├── requirements.txt
 └── .env.example
 ```
@@ -300,7 +335,24 @@ Alert Emergency Contacts
 Stop Check-in Cycle
 ```
 
-Future versions can build on this foundation with additional Wasaya features.
+**Current milestone — Wishes and Deliveries**
+
+On top of the V1 check-in lifecycle, the current work covers preparing and delivering wishes:
+
+```text
+User creates wish with media
+        ↓
+Check-in expires
+        ↓
+Emergency contact confirms
+        ↓
+Eligible wishes → delivery records
+        ↓
+Delivery worker sends via configured channels
+        (Email, and WhatsApp — in progress)
+```
+
+WhatsApp delivery through the Meta WhatsApp Cloud API is being completed and tested end-to-end with a real approved template.
 
 ---
 

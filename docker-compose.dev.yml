@@ -12,18 +12,6 @@ services:
     networks:
       - backend-net
 
-#  frontend:
-#    build:
-#      context: ../SafePulse
-#      dockerfile: Dockerfile
-#    restart: unless-stopped
-#    env_file:
-#      - .env
-#    ports:
-#      - "3000:3000"
-#    networks:
-#      - backend-net
-
   db:
     image: "mysql:8.4.5"
     restart: always
@@ -45,25 +33,139 @@ services:
       - mysql-data:/var/lib/mysql
 
   minio:
-      image: "quay.io/minio/minio:latest"
-      container_name: minio
-      restart: unless-stopped
-      env_file:
-        - .env
-      ports:
-        - "9000:9000"
-        - "9001:9001"
-      command: server /data --console-address ":9001"
-      networks:
-        - backend-net
-      volumes:
-        - minio-data:/var/lib/data
-
-  cloudflare-tunnel:
-    image: cloudflare/cloudflared:latest
-    container_name: cloudflare-tunnel
+    image: "quay.io/minio/minio:latest"
+    container_name: minio
     restart: unless-stopped
-    command: tunnel --no-autoupdate run --token eyJhIjoiYzExZjA1ODA4MTViYjVhNzlkMGEzY2U4YjJhZDA5MGUiLCJ0IjoiYjI5ZmQ2NjAtNjE1Yy00YTRjLTg0Y2EtNTBiNDI2ZDhmYTVkIiwicyI6Ik1EZG1aalprT1dJdE5HTTVZaTAwTnpJNExUaG1PRFl0TnpOaU56QXlNREExTmpGaiJ9
+    environment:
+      MINIO_ROOT_USER: "minoadmin"
+      MINIO_ROOT_PASSWORD: "minioadmin"
+      MINIO_PROMETHEUS_AUTH_TYPE: "public"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    command: server /data --console-address ":9001"
+    networks:
+      - backend-net
+    volumes:
+      - minio-data:/var/lib/data
+
+#  cloudflare-tunnel:
+#    image: cloudflare/cloudflared:latest
+#    container_name: cloudflare-tunnel
+#    restart: unless-stopped
+#    command: tunnel --no-autoupdate run --token eyJhIjoiYzExZjA1ODA4MTViYjVhNzlkMGEzY2U4YjJhZDA5MGUiLCJ0IjoiYjI5ZmQ2NjAtNjE1Yy00YTRjLTg0Y2EtNTBiNDI2ZDhmYTVkIiwicyI6Ik1EZG1aalprT1dJdE5HTTVZaTAwTnpJNExUaG1PRFl0TnpOaU56QXlNREExTmpGaiJ9
+#    networks:
+#      - backend-net
+
+  prometheus:
+    image: prom/prometheus:latest
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+    healthcheck:
+      test: [ "CMD", "promtool", "check", "ready" ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - backend-net
+
+  grafana:
+    image: grafana/grafana:latest
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    networks:
+      - backend-net
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.47.2
+    restart: unless-stopped
+    privileged: true
+    devices:
+      - /dev/kmsg:/dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    ports:
+      - "8080:8080"
+    networks:
+      - backend-net
+
+  loki:
+    image: grafana/loki:latest
+    restart: unless-stopped
+    command:
+      - -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - ./monitoring/loki/loki-config.yml:/etc/loki/local-config.yaml:ro
+      - loki-data:/loki
+    networks:
+      - backend-net
+
+  alloy:
+    image: grafana/alloy:latest
+    restart: unless-stopped
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy/data
+    networks:
+      - backend-net
+
+  node-exporter:
+    image: prom/node-exporter:latest
+    restart: unless-stopped
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    command:
+      - '--path.procfs=/host/proc'
+      - '--path.sysfs=/host/sys'
+      - '--path.rootfs=/rootfs'
+      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
+    ports:
+      - "9100:9100"
+    networks:
+      - backend-net
+  mysql-exporter:
+    image: prom/mysqld-exporter:v0.15.1
+    restart: unless-stopped
+    environment:
+      MYSQLD_EXPORTER_PASSWORD: rootpassword
+    command:
+      - "--mysqld.address=db:3306"
+      - "--mysqld.username=root"
+    ports:
+      - "9104:9104"
+    depends_on:
+      db:
+        condition: service_healthy
     networks:
       - backend-net
 
@@ -75,3 +177,7 @@ networks:
 volumes:
   mysql-data:
   minio-data:
+  prometheus-data:
+  grafana-data:
+  loki-data:
+  alloy-data:

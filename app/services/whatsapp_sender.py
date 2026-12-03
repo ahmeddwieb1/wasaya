@@ -54,7 +54,7 @@ class WhatsAppSender:
             )
 
         url = (
-            "https://graph.facebook.com/v26.0"
+            "https://graph.facebook.com/v26.0/"
             f"{self.settings.whatsapp_phone_number_id}/messages"
         )
 

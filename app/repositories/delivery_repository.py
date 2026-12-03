@@ -123,10 +123,10 @@ class DeliveryRepository:
         for delivery in rows:
             delivery.status = Delivery.Status.PENDING
             delivery.next_attempt_at = _utcnow()
-        delivery.error_message = (
-            "Recovered stale SENDING state; "
-            "the external provider outcome may be unknown."
-        )
+            delivery.error_message = (
+                "Recovered stale SENDING state; "
+                "the external provider outcome may be unknown."
+            )
         await self.db.commit()
         return len(rows)
 

@@ -29,3 +29,4 @@ ansible/
 terraform/
 k8s/
 docs/
+AGENTS.md
